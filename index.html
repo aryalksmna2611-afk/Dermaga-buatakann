@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dermaga Bautakan - 3D Maritime Shipping Lane Simulation</title>
+    <!-- Tailwind CSS for UI Controls -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Three.js & Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #0b1325;
+            user-select: none;
+            color: #e2e8f0;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(59, 130, 246, 0.5);
+            border-radius: 2px;
+        }
+        .pulse-green {
+            box-shadow: 0 0 10px #10b981, inset 0 0 5px #10b981;
+        }
+        .pulse-red {
+            box-shadow: 0 0 10px #ef4444, inset 0 0 5px #ef4444;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Canvas Container -->
+    <div id="canvas-container" class="w-full h-full absolute inset-0"></div>
+
+    <!-- UI Overlay Header -->
+    <header class="absolute top-4 left-4 right-4 flex justify-between items-center pointer-events-none z-10">
+        <div class="glass-panel px-5 py-3 rounded-xl pointer-events-auto flex items-center gap-3 shadow-2xl">
+            <div class="w-10 h-10 rounded-lg bg-blue-600/30 border border-blue-400/30 flex items-center justify-center text-blue-400">
+                <i class="fa-solid font-bold fa-ship text-xl"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg text-white tracking-wide flex items-center gap-2">
+                    DERMAGA BAUTAKAN
+                    <span class="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded border border-emerald-500/30 font-normal">Active Lane</span>
+                </h1>
+                <p class="text-xs text-slate-400">3D Maritime Navigation & Port Lane Simulation</p>
+            </div>
+        </div>
+
+        <!-- Telemetry HUD -->
+        <div class="glass-panel px-5 py-2.5 rounded-xl pointer-events-auto hidden md:flex items-center gap-6 shadow-2xl text-xs font-mono">
+            <div>
+                <span class="text-slate-400 block">SELECTED VESSEL</span>
+                <span id="telemetry-vessel" class="text-blue-400 font-bold text-sm">MV BAUTAKAN EXPRESS</span>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div>
+                <span class="text-slate-400 block">VESSEL SPEED</span>
+                <span id="telemetry-speed" class="text-emerald-400 font-bold text-sm">12.4 KTS</span>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div>
+                <span class="text-slate-400 block">HEADING</span>
+                <span id="telemetry-heading" class="text-cyan-400 font-bold text-sm">042° NE</span>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div>
+                <span class="text-slate-400 block">TRAFFIC DENSITY</span>
+                <span class="text-emerald-400 font-bold text-sm">3 SHIPS ACTIVE</span>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div>
+                <span class="text-slate-400 block">STATUS</span>
+                <span class="text-blue-400 font-bold text-sm flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span> NAVIGATING
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation Camera Control Toolbar -->
+    <div class="absolute top-20 right-4 flex flex-col gap-2 z-10">
+        <div class="glass-panel p-2 rounded-xl flex flex-col gap-1.5 shadow-2xl">
+            <div class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold px-2 py-1">Camera Focus</div>
+            <button id="btn-cam-overview" class="cam-btn active px-3 py-2 rounded-lg text-xs font-medium bg-blue-600/50 text-white border border-blue-400/40 hover:bg-blue-600 transition flex items-center gap-2">
+                <i class="fa-solid fa-earth-asia"></i> Overview
+            </button>
+            <button id="btn-cam-ship" class="cam-btn px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-2">
+                <i class="fa-solid fa-ship"></i> Container Ship
+            </button>
+            <button id="btn-cam-tug" class="cam-btn px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-2">
+                <i class="fa-solid fa-anchor"></i> Tugboat Escort
+            </button>
+            <button id="btn-cam-bulk" class="cam-btn px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-2">
+                <i class="fa-solid fa-ferry"></i> Bulk Carrier
+            </button>
+            <button id="btn-cam-pier" class="cam-btn px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-2">
+                <i class="fa-solid fa-warehouse"></i> Pier Dock
+            </button>
+            <button id="btn-cam-channel" class="cam-btn px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-2">
+                <i class="fa-solid fa-route"></i> Channel Entry
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Control Panel (Bottom Left) -->
+    <div class="absolute bottom-4 left-4 z-10 max-w-sm w-full">
+        <div class="glass-panel p-4 rounded-xl shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-700/60 pb-2">
+                <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-blue-400"></i> Simulation Controls
+                </h2>
+                <button id="btn-toggle-panel" class="text-slate-400 hover:text-white text-xs">
+                    <i class="fa-solid fa-chevron-down"></i>
+                </button>
+            </div>
+
+            <div id="controls-body" class="space-y-3.5 text-xs">
+                <!-- Environment Lighting -->
+                <div>
+                    <label class="text-slate-300 font-medium block mb-1.5 flex justify-between">
+                        <span>Environment & Time</span>
+                        <span id="time-display-text" class="text-blue-400">Daylight</span>
+                    </label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="btn-time-day" class="time-btn bg-blue-600/40 border border-blue-400/50 text-white py-1.5 rounded-lg hover:bg-blue-600 transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-sun text-amber-400"></i> Day
+                        </button>
+                        <button id="btn-time-sunset" class="time-btn bg-slate-800 border border-slate-700 text-slate-300 py-1.5 rounded-lg hover:bg-slate-700 transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-cloud-sun text-orange-400"></i> Sunset
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Ship Controls -->
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <span class="text-slate-300 font-medium">Vessel Cruise Speed</span>
+                        <span id="speed-val" class="text-cyan-400 font-mono">1.0x</span>
+                    </div>
+                    <input id="slider-speed" type="range" min="0" max="3" step="0.1" value="1" class="w-full accent-blue-500 bg-slate-800 rounded-lg h-1.5 cursor-pointer">
+                </div>
+
+                <!-- Toggles -->
+                <div class="space-y-2 pt-1 border-t border-slate-700/40">
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-slate-300">Channel Path Visualizer</span>
+                        <input type="checkbox" id="toggle-path" checked class="sr-only peer">
+                        <div class="w-8 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-600 relative"></div>
+                    </label>
+
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-slate-300">Floating Buoys Lights</span>
+                        <input type="checkbox" id="toggle-buoys" checked class="sr-only peer">
+                        <div class="w-8 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-600 relative"></div>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Legend Overlay (Bottom Right) -->
+    <div class="absolute bottom-4 right-4 z-10 hidden sm:block">
+        <div class="glass-panel p-3 rounded-xl shadow-2xl text-xs space-y-2">
+            <div class="font-semibold text-slate-300 border-b border-slate-700 pb-1">Maritime Markers</div>
+            <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full bg-emerald-500 pulse-green"></span>
+                <span class="text-slate-300">Starboard Buoys (Green Light)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full bg-red-500 pulse-red"></span>
+                <span class="text-slate-300">Port Buoys (Red Light)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="w-4 h-0.5 bg-cyan-400"></span>
+                <span class="text-slate-300">Channel Centerline</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN THREE.JS SIMULATION CODE -->
+    <script>
+        /**
+         * Dermaga Bautakan 3D Engine & Simulation Architecture
+         * Built with Three.js (r128)
+         */
+
+        class SimulationEngine {
+            constructor() {
+                this.container = document.getElementById('canvas-container');
+                this.clock = new THREE.Clock();
+                this.time = 0;
+                this.vesselSpeedMultiplier = 1.0;
+                this.buoyLightsActive = true;
+                this.timeOfDay = 'day';
+
+                this.initRenderer();
+                this.initScene();
+                this.initCamera();
+                this.initLighting();
+                this.initWaterShader();
+                this.initChannelPath();
+                this.initPortInfrastructure();
+                this.initBuoys();
+                this.initVessels();
+                this.initEventListeners();
+                
+                // Start Loop
+                this.animate();
+            }
+
+            initRenderer() {
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.container.appendChild(this.renderer.domElement);
+            }
+
+            // Create Ship Navigational Lights (Red Port, Green Starboard, White Masthead)
+            addVesselNavLights(parentGroup, width, height, length) {
+                const navLightsGroup = new THREE.Group();
+
+                // Red Port Light (Left)
+                const portLight = new THREE.PointLight(0xef4444, 2, 20);
+                portLight.position.set(-width / 2 - 0.2, height, 0);
+                navLightsGroup.add(portLight);
+
+                const portMesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.35, 8, 8),
+                    new THREE.MeshBasicMaterial({ color: 0xef4444 })
+                );
+                portMesh.position.copy(portLight.position);
+                navLightsGroup.add(portMesh);
+
+                // Green Starboard Light (Right)
+                const starboardLight = new THREE.PointLight(0x10b981, 2, 20);
+                starboardLight.position.set(width / 2 + 0.2, height, 0);
+                navLightsGroup.add(starboardLight);
+
+                const starboardMesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.35, 8, 8),
+                    new THREE.MeshBasicMaterial({ color: 0x10b981 })
+                );
+                starboardMesh.position.copy(starboardLight.position);
+                navLightsGroup.add(starboardMesh);
+
+                // White Stern Light (Back)
+                const sternLight = new THREE.PointLight(0xffffff, 1.5, 25);
+                sternLight.position.set(0, height - 1, -length / 2 - 0.2);
+                navLightsGroup.add(sternLight);
+
+                parentGroup.add(navLightsGroup);
+            }
+
+            createCargoShip() {
+                const group = new THREE.Group();
+
+                // Hull
+                const hullShape = new THREE.Shape();
+                hullShape.moveTo(0, 30);
+                hullShape.bezierCurveTo(8, 25, 10, 10, 10, -25);
+                hullShape.lineTo(-10, -25);
+                hullShape.bezierCurveTo(-10, 10, -8, 25, 0, 30);
+
+                const extrudeSettings = { depth: 8, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 1, bevelThickness: 1 };
+                const hullGeom = new THREE.ExtrudeGeometry(hullShape, extrudeSettings);
+                hullGeom.rotateX(Math.PI / 2);
+                hullGeom.center();
+
+                const hullMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.4, metalness: 0.3 });
+                const hull = new THREE.Mesh(hullGeom, hullMat);
+                hull.position.y = 3;
+                hull.castShadow = true;
+                group.add(hull);
+
+                // Upper Deck
+                const deckGeom = new THREE.BoxGeometry(17, 3, 52);
+                const deckMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+                const deck = new THREE.Mesh(deckGeom, deckMat);
+                deck.position.set(0, 6.5, -1);
+                deck.castShadow = true;
+                group.add(deck);
+
+                // Cargo Containers
+                const containerColors = [0x0284c7, 0xd97706, 0x16a34a, 0xd97706, 0x2563eb];
+                const boxGeom = new THREE.BoxGeometry(4.2, 4, 12);
+                for (let x = -4; x <= 4; x += 4.6) {
+                    for (let z = -14; z <= 10; z += 13) {
+                        for (let y = 0; y < 2; y++) {
+                            const cMat = new THREE.MeshStandardMaterial({
+                                color: containerColors[Math.floor(Math.random() * containerColors.length)],
+                                roughness: 0.5
+                            });
+                            const container = new THREE.Mesh(boxGeom, cMat);
+                            container.position.set(x, 10 + (y * 4.1), z);
+                            container.castShadow = true;
+                            group.add(container);
+                        }
+                    }
+                }
+
+                // Bridge Superstructure
+                const bridgeGeom = new THREE.BoxGeometry(15, 14, 10);
+                const bridgeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+                const bridge = new THREE.Mesh(bridgeGeom, bridgeMat);
+                bridge.position.set(0, 15, 18);
+                bridge.castShadow = true;
+                group.add(bridge);
+
+                // Bridge Windows
+                const winMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+                const winGeom = new THREE.BoxGeometry(15.2, 2.2, 8);
+                const windows = new THREE.Mesh(winGeom, winMat);
+                windows.position.set(0, 18.5, 18);
+                group.add(windows);
+
+                // Rotating Radar Antenna
+                const mastGeom = new THREE.CylinderGeometry(0.3, 0.3, 8);
+                const mastMat = new THREE.MeshStandardMaterial({ color: 0x475569 });
+                const mast = new THREE.Mesh(mastGeom, mastMat);
+                mast.position.set(0, 24, 18);
+                group.add(mast);
+
+                const radarGeom = new THREE.BoxGeometry(4, 0.4, 0.8);
+                const radarMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+                const radar = new THREE.Mesh(radarGeom, radarMat);
+                radar.position.set(0, 27.5, 18);
+                group.add(radar);
+
+                // Navigation Lights & Wake
+                this.addVesselNavLights(group, 17, 12, 54);
+                this.addWakeTrail(group, 12, 45, -40);
+
+                this.scene.add(group);
+                return { group, radar };
+            }
+
+            createTugboat() {
+                const group = new THREE.Group();
+
+                // Small Robust Hull
+                const hullGeom = new THREE.BoxGeometry(10, 5, 20);
+                const hullMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 });
+                const hull = new THREE.Mesh(hullGeom, hullMat);
+                hull.position.y = 2.5;
+                hull.castShadow = true;
+                group.add(hull);
+
+                // Black Rubber Fenders around Hull
+                const fenderGeom = new THREE.TorusGeometry(6, 0.8, 8, 16);
+                const fenderMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+                const fender = new THREE.Mesh(fenderGeom, fenderMat);
+                fender.rotation.x = Math.PI / 2;
+                fender.scale.set(0.9, 1.7, 1);
+                fender.position.set(0, 3, 0);
+                group.add(fender);
+
+                // Wheelhouse Cabin
+                const cabinGeom = new THREE.BoxGeometry(7, 6, 8);
+                const cabinMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+                const cabin = new THREE.Mesh(cabinGeom, cabinMat);
+                cabin.position.set(0, 8, 0);
+                cabin.castShadow = true;
+                group.add(cabin);
+
+                // Smokestack Funnel
+                const funnelGeom = new THREE.CylinderGeometry(0.8, 1, 5);
+                const funnelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8 });
+                const funnel = new THREE.Mesh(funnelGeom, funnelMat);
+                funnel.position.set(0, 11, -2.5);
+                group.add(funnel);
+
+                // Radar
+                const radarGeom = new THREE.BoxGeometry(2.5, 0.3, 0.5);
+                const radarMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                const radar = new THREE.Mesh(radarGeom, radarMat);
+                radar.position.set(0, 12, 0);
+                group.add(radar);
+
+                // Navigation Lights & Wake
+                this.addVesselNavLights(group, 10, 8, 20);
+                this.addWakeTrail(group, 7, 20, -18);
+
+                this.scene.add(group);
+                return { group, radar };
+            }
+
+            createBulkCarrier() {
+                const group = new THREE.Group();
+
+                // Large Hull
+                const hullGeom = new THREE.BoxGeometry(20, 9, 65);
+                const hullMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.4, metalness: 0.2 });
+                const hull = new THREE.Mesh(hullGeom, hullMat);
+                hull.position.y = 4.5;
+                hull.castShadow = true;
+                group.add(hull);
+
+                // Bulk Cargo Holds
+                const holdGeom = new THREE.BoxGeometry(14, 2, 11);
+                const holdMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+                for (let z = -18; z <= 12; z += 15) {
+                    const hold = new THREE.Mesh(holdGeom, holdMat);
+                    hold.position.set(0, 9.5, z);
+                    hold.castShadow = true;
+                    group.add(hold);
+                }
+
+                // Rear Superstructure Building
+                const bridgeGeom = new THREE.BoxGeometry(16, 12, 10);
+                const bridgeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+                const bridge = new THREE.Mesh(bridgeGeom, bridgeMat);
+                bridge.position.set(0, 15, 23);
+                bridge.castShadow = true;
+                group.add(bridge);
+
+                // Radar
+                const radarGeom = new THREE.BoxGeometry(3.5, 0.4, 0.6);
+                const radarMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+                const radar = new THREE.Mesh(radarGeom, radarMat);
+                radar.position.set(0, 22.5, 23);
+                group.add(radar);
+
+                // Navigation Lights & Wake
+                this.addVesselNavLights(group, 20, 14, 65);
+                this.addWakeTrail(group, 15, 50, -45);
+
+                this.scene.add(group);
+                return { group, radar };
+            }
+
+            addWakeTrail(parentGroup, width, length, zOffset) {
+                const wakeMat = new THREE.MeshBasicMaterial({
+                    color: 0xffffff,
+                    transparent: true,
+                    opacity: 0.4,
+                    side: THREE.DoubleSide
+                });
+
+                const wakePlaneGeom = new THREE.PlaneGeometry(width, length);
+                const wakeMesh = new THREE.Mesh(wakePlaneGeom, wakeMat);
+                wakeMesh.rotation.x = -Math.PI / 2;
+                wakeMesh.position.set(0, 0.3, zOffset);
+                parentGroup.add(wakeMesh);
+            }
+
+            initScene() {
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x87ceeb);
+                this.scene.fog = new THREE.FogExp2(0x87ceeb, 0.0018);
+            }
+
+            initCamera() {
+                this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 3000);
+                this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true;
+                this.controls.dampingFactor = 0.05;
+                this.controls.maxPolarAngle = Math.PI / 2 - 0.02; // Prevent going under water
+                this.controls.minDistance = 10;
+                this.controls.maxDistance = 800;
+
+                this.setCameraPreset('overview');
+            }
+
+            setCameraPreset(preset) {
+                this.activeCamPreset = preset;
+                let targetPos = new THREE.Vector3();
+                let targetLookAt = new THREE.Vector3();
+
+                switch (preset) {
+                    case 'overview':
+                        targetPos.set(-180, 160, 260);
+                        targetLookAt.set(0, 0, 0);
+                        break;
+                    case 'pier':
+                        targetPos.set(130, 45, 110);
+                        targetLookAt.set(80, 10, -20);
+                        break;
+                    case 'channel':
+                        targetPos.set(-280, 50, -260);
+                        targetLookAt.set(-150, 0, -100);
+                        break;
+                    case 'ship':
+                        // Managed dynamically inside update step
+                        return;
+                }
+
+                // Smooth camera switch settings
+                this.cameraPosTarget = targetPos;
+                this.cameraLookTarget = targetLookAt;
+                this.animatingCamera = true;
+                this.camAnimProgress = 0;
+            }
+
+            updateCameraTransition(delta) {
+                if (!this.animatingCamera || !this.cameraPosTarget) return;
+
+                this.camAnimProgress += delta * 1.5;
+                if (this.camAnimProgress >= 1) {
+                    this.camAnimProgress = 1;
+                    this.animatingCamera = false;
+                }
+
+                this.camera.position.lerp(this.cameraPosTarget, 0.08);
+                this.controls.target.lerp(this.cameraLookTarget, 0.08);
+            }
+
+            initLighting() {
+                this.ambientLight = new THREE.AmbientLight(0xddeeff, 0.6);
+                this.scene.add(this.ambientLight);
+
+                this.sunLight = new THREE.DirectionalLight(0xffffff, 1.3);
+                this.sunLight.position.set(-200, 250, 150);
+                this.sunLight.castShadow = true;
+                this.sunLight.shadow.mapSize.width = 2048;
+                this.sunLight.shadow.mapSize.height = 2048;
+                this.sunLight.shadow.camera.near = 10;
+                this.sunLight.shadow.camera.far = 800;
+                const d = 300;
+                this.sunLight.shadow.camera.left = -d;
+                this.sunLight.shadow.camera.right = d;
+                this.sunLight.shadow.camera.top = d;
+                this.sunLight.shadow.camera.bottom = -d;
+                this.sunLight.shadow.bias = -0.0005;
+                this.scene.add(this.sunLight);
+            }
+
+            // -------------------------------------------------------------
+            // 2. OCEAN SHADER MATERIAL (Procedural Waves + Foam)
+            // -------------------------------------------------------------
+            initWaterShader() {
+                const waterGeometry = new THREE.PlaneGeometry(1600, 1600, 128, 128);
+
+                this.waterUniforms = {
+                    uTime: { value: 0 },
+                    uDeepColor: { value: new THREE.Color(0x052e4d) },
+                    uShallowColor: { value: new THREE.Color(0x0099b8) },
+                    uFoamColor: { value: new THREE.Color(0xffffff) },
+                    uSunDirection: { value: this.sunLight.position.clone().normalize() }
+                };
+
+                const waterMaterial = new THREE.ShaderMaterial({
+                    uniforms: this.waterUniforms,
+                    vertexShader: `
+                        uniform float uTime;
+                        varying vec3 vWorldPosition;
+                        varying vec3 vNormal;
+                        varying float vWaveHeight;
+
+                        // Simplex wave function generator
+                        float getWaveHeight(vec2 pos) {
+                            float wave1 = sin(pos.x * 0.02 + uTime * 1.5) * cos(pos.y * 0.015 + uTime * 1.2) * 1.2;
+                            float wave2 = sin(pos.x * 0.05 - uTime * 2.0) * sin(pos.y * 0.04 + uTime * 1.8) * 0.5;
+                            float wave3 = cos(pos.x * 0.1 + pos.y * 0.1 + uTime * 2.5) * 0.2;
+                            return wave1 + wave2 + wave3;
+                        }
+
+                        void main() {
+                            vec3 pos = position;
+                            vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
+                            
+                            float h = getWaveHeight(worldPosition.xz);
+                            worldPosition.y += h;
+                            vWaveHeight = h;
+
+                            // Calculate analytical normals approximation
+                            float delta = 0.5;
+                            float hRight = getWaveHeight(worldPosition.xz + vec2(delta, 0.0));
+                            float hForward = getWaveHeight(worldPosition.xz + vec2(0.0, delta));
+                            vec3 norm = normalize(vec3(h - hRight, delta, h - hForward));
+
+                            vNormal = normalMatrix * norm;
+                            vWorldPosition = worldPosition.xyz;
+                            gl_Position = projectionMatrix * viewMatrix * worldPosition;
+                        }
+                    `,
+                    fragmentShader: `
+                        uniform vec3 uDeepColor;
+                        uniform vec3 uShallowColor;
+                        uniform vec3 uFoamColor;
+                        uniform vec3 uSunDirection;
+                        
+                        varying vec3 vWorldPosition;
+                        varying vec3 vNormal;
+                        varying float vWaveHeight;
+
+                        void main() {
+                            vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
+                            vec3 normal = normalize(vNormal);
+
+                            // Fresnal effect for water reflection reflectivity
+                            float fresnel = pow(1.0 - max(dot(viewDirection, normal), 0.0), 3.0);
+                            
+                            // Depth mixture
+                            float mixFactor = clamp((vWaveHeight + 1.5) / 3.0, 0.0, 1.0);
+                            vec3 waterColor = mix(uDeepColor, uShallowColor, mixFactor);
+
+                            // Specular Sun Highlight
+                            vec3 halfVector = normalize(uSunDirection + viewDirection);
+                            float NdotH = max(dot(normal, halfVector), 0.0);
+                            float specular = pow(NdotH, 120.0) * 1.8;
+
+                            // Foam simulation on wave crests
+                            float foam = smoothstep(0.9, 1.4, vWaveHeight);
+                            vec3 finalColor = mix(waterColor, uFoamColor, foam * 0.6);
+                            finalColor += vec3(specular);
+                            finalColor = mix(finalColor, uShallowColor * 1.2, fresnel * 0.3);
+
+                            gl_FragColor = vec4(finalColor, 0.92);
+                        }
+                    `,
+                    transparent: true,
+                    side: THREE.DoubleSide
+                });
+
+                this.waterMesh = new THREE.Mesh(waterGeometry, waterMaterial);
+                this.waterMesh.rotation.x = -Math.PI / 2;
+                this.scene.add(this.waterMesh);
+            }
+
+            // Get water surface height at any X, Z coordinate
+            getWaveHeightAt(x, z) {
+                const uTime = this.time;
+                const wave1 = Math.sin(x * 0.02 + uTime * 1.5) * Math.cos(z * 0.015 + uTime * 1.2) * 1.2;
+                const wave2 = Math.sin(x * 0.05 - uTime * 2.0) * Math.sin(z * 0.04 + uTime * 1.8) * 0.5;
+                const wave3 = Math.cos(x * 0.1 + z * 0.1 + uTime * 2.5) * 0.2;
+                return wave1 + wave2 + wave3;
+            }
+
+            // -------------------------------------------------------------
+            // 3. SHIPPING CHANNEL (Spline Curve Path & Visualizer)
+            // -------------------------------------------------------------
+            initChannelPath() {
+                // Curved shipping lane into Dermaga Bautakan
+                this.channelPoints = [
+                    new THREE.Vector3(-450, 0, -350),
+                    new THREE.Vector3(-250, 0, -200),
+                    new THREE.Vector3(-100, 0, -80),
+                    new THREE.Vector3(50, 0, 20),
+                    new THREE.Vector3(180, 0, 50),
+                    new THREE.Vector3(320, 0, 50)
+                ];
+
+                this.channelCurve = new THREE.CatmullRomCurve3(this.channelPoints);
+                this.channelCurve.curveType = 'centripetal';
+
+                // Path Line Visualization (Cyan Glowing Navigation Line)
+                const pathPoints = this.channelCurve.getPoints(150);
+                const pathGeometry = new THREE.BufferGeometry().setFromPoints(pathPoints);
+                const pathMaterial = new THREE.LineDashedMaterial({
+                    color: 0x00f3ff,
+                    dashSize: 6,
+                    gapSize: 4,
+                    linewidth: 2,
+                    transparent: true,
+                    opacity: 0.8
+                });
+
+                this.pathLine = new THREE.Line(pathGeometry, pathMaterial);
+                this.pathLine.computeLineDistances();
+                this.pathLine.position.y = 0.4; // Slightly above water surface
+                this.scene.add(this.pathLine);
+
+                // Underwater Seabed Channel Trench (Visual Indicator)
+                const channelBedGeom = new THREE.TubeGeometry(this.channelCurve, 100, 14, 12, false);
+                const channelBedMat = new THREE.MeshBasicMaterial({
+                    color: 0x005577,
+                    wireframe: true,
+                    transparent: true,
+                    opacity: 0.15
+                });
+                const channelBed = new THREE.Mesh(channelBedGeom, channelBedMat);
+                channelBed.position.y = -5;
+                this.scene.add(channelBed);
+            }
+
+            // -------------------------------------------------------------
+            // 4. PORT INFRASTRUCTURE: DERMAGA BAUTAKAN
+            // -------------------------------------------------------------
+            initPortInfrastructure() {
+                this.portGroup = new THREE.Group();
+                this.portGroup.position.set(160, 0, 140); // Location of pier
+
+                // Concrete Main Wharf / Pier Platform
+                const pierGeom = new THREE.BoxGeometry(240, 6, 70);
+                const concreteMat = new THREE.MeshStandardMaterial({
+                    color: 0x4a5568,
+                    roughness: 0.8,
+                    metalness: 0.1
+                });
+                const pier = new THREE.Mesh(pierGeom, concreteMat);
+                pier.position.set(0, 3, 0);
+                pier.castShadow = true;
+                pier.receiveShadow = true;
+                this.portGroup.add(pier);
+
+                // Concrete Pier Pilings (Pillars extending into seabed)
+                const pilingGeom = new THREE.CylinderGeometry(1.2, 1.2, 25, 12);
+                const pilingMat = new THREE.MeshStandardMaterial({ color: 0x2d3748, roughness: 0.9 });
+                for (let x = -110; x <= 110; x += 20) {
+                    for (let z = -30; z <= 30; z += 20) {
+                        const piling = new THREE.Mesh(pilingGeom, pilingMat);
+                        piling.position.set(x, -8, z);
+                        piling.receiveShadow = true;
+                        this.portGroup.add(piling);
+                    }
+                }
+
+                // Rubber Dock Fenders along water edge
+                const fenderGeom = new THREE.CylinderGeometry(1.5, 1.5, 4, 12);
+                const fenderMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
+                for (let x = -115; x <= 115; x += 15) {
+                    const fender = new THREE.Mesh(fenderGeom, fenderMat);
+                    fender.rotation.x = Math.PI / 2;
+                    fender.position.set(x, 2, -36);
+                    this.portGroup.add(fender);
+                }
+
+                // Mooring Bollards
+                const bollardGeom = new THREE.CylinderGeometry(0.6, 0.8, 1.8, 12);
+                const bollardMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.8, roughness: 0.3 });
+                for (let x = -110; x <= 110; x += 25) {
+                    const bollard = new THREE.Mesh(bollardGeom, bollardMat);
+                    bollard.position.set(x, 6.9, -32);
+                    bollard.castShadow = true;
+                    this.portGroup.add(bollard);
+                }
+
+                // High-Detail Container Gantry Cranes (STS Cranes)
+                this.createGantryCrane(-60, 6);
+                this.createGantryCrane(40, 6);
+
+                // Container Yard (Stacked Shipping Containers)
+                this.createContainerYard();
+
+                // Port Warehouse & Office Building
+                this.createPortBuildings();
+
+                // "DERMAGA BAUTAKAN" Large 3D Port Signboard
+                this.createPortSign();
+
+                // High Mast Lighting Towers
+                this.createLightingTowers();
+
+                this.scene.add(this.portGroup);
+            }
+
+            // Port Infrastructure Detail Builders
+            createGantryCrane(xOffset, yOffset) {
+                const craneGroup = new THREE.Group();
+                craneGroup.position.set(xOffset, yOffset, 0);
+
+                const yellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4, metalness: 0.6 });
+                const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+
+                // Legs (A-frame structure)
+                const legGeom = new THREE.BoxGeometry(2, 40, 2);
+                for (let x of [-10, 10]) {
+                    for (let z of [-12, 12]) {
+                        const leg = new THREE.Mesh(legGeom, yellowMat);
+                        leg.position.set(x, 20, z);
+                        leg.castShadow = true;
+                        craneGroup.add(leg);
+                    }
+                }
+
+                // Top Cross Gantry Boom
+                const boomGeom = new THREE.BoxGeometry(26, 3, 70);
+                const boom = new THREE.Mesh(boomGeom, yellowMat);
+                boom.position.set(0, 41, -5);
+                boom.castShadow = true;
+                craneGroup.add(boom);
+
+                // Trolley & Spreader
+                const trolleyGeom = new THREE.BoxGeometry(5, 3, 5);
+                const trolley = new THREE.Mesh(trolleyGeom, darkMat);
+                trolley.position.set(0, 38, -20);
+                trolley.castShadow = true;
+                craneGroup.add(trolley);
+
+                // Hanging Cables
+                const cableGeom = new THREE.CylinderGeometry(0.1, 0.1, 15);
+                for (let dx of [-1.5, 1.5]) {
+                    for (let dz of [-1.5, 1.5]) {
+                        const cable = new THREE.Mesh(cableGeom, darkMat);
+                        cable.position.set(dx, 30, -20 + dz);
+                        craneGroup.add(cable);
+                    }
+                }
+
+                this.portGroup.add(craneGroup);
+            }
+
+            createContainerYard() {
+                const colors = [0x0284c7, 0xd97706, 0x16a34a, 0xd97706, 0x2563eb, 0xd97706];
+                const boxGeom = new THREE.BoxGeometry(4.2, 4, 12);
+
+                for (let row = 0; row < 4; row++) {
+                    for (let col = -3; col <= 3; col++) {
+                        const stackHeight = Math.floor(Math.random() * 3) + 1;
+                        for (let h = 0; h < stackHeight; h++) {
+                            const cMat = new THREE.MeshStandardMaterial({
+                                color: colors[Math.floor(Math.random() * colors.length)],
+                                roughness: 0.5
+                            });
+                            const container = new THREE.Mesh(boxGeom, cMat);
+                            container.position.set(col * 6, 8 + (h * 4.1), 15 + (row * 14));
+                            container.castShadow = true;
+                            container.receiveShadow = true;
+                            this.portGroup.add(container);
+                        }
+                    }
+                }
+            }
+
+            createPortBuildings() {
+                // Main Terminal Admin Office
+                const bldgGeom = new THREE.BoxGeometry(35, 14, 25);
+                const bldgMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 });
+                const building = new THREE.Mesh(bldgGeom, bldgMat);
+                building.position.set(-85, 13, 20);
+                building.castShadow = true;
+                this.portGroup.add(building);
+
+                // Glass Windows Stripe
+                const glassMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.1, metalness: 0.9 });
+                const glass = new THREE.Mesh(new THREE.BoxGeometry(35.2, 4, 25.2), glassMat);
+                glass.position.set(-85, 14, 20);
+                this.portGroup.add(glass);
+
+                // Port Warehouse Storage Hangar
+                const hangarGeom = new THREE.CylinderGeometry(15, 15, 45, 16, 1, false, 0, Math.PI);
+                const hangarMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.6, metalness: 0.5 });
+                const hangar = new THREE.Mesh(hangarGeom, hangarMat);
+                hangar.rotation.z = Math.PI / 2;
+                hangar.rotation.y = Math.PI / 2;
+                hangar.position.set(95, 12, 20);
+                hangar.castShadow = true;
+                this.portGroup.add(hangar);
+            }
+
+            createPortSign() {
+                const signBoardGeom = new THREE.BoxGeometry(36, 6, 1.5);
+                const signBoardMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 });
+                const signBoard = new THREE.Mesh(signBoardGeom, signBoardMat);
+                signBoard.position.set(-85, 23, 7.4);
+                this.portGroup.add(signBoard);
+
+                // Glowing Text Emissive Strip
+                const textStripGeom = new THREE.BoxGeometry(32, 2.5, 0.2);
+                const textStripMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+                const textStrip = new THREE.Mesh(textStripGeom, textStripMat);
+                textStrip.position.set(-85, 23, 8.2);
+                this.portGroup.add(textStrip);
+            }
+
+            createLightingTowers() {
+                const towerGeom = new THREE.CylinderGeometry(0.4, 0.8, 30);
+                const towerMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8 });
+
+                const positions = [-110, 0, 110];
+                positions.forEach(x => {
+                    const tower = new THREE.Mesh(towerGeom, towerMat);
+                    tower.position.set(x, 21, -25);
+                    tower.castShadow = true;
+                    this.portGroup.add(tower);
+
+                    // Floodlight Box Header
+                    const headGeom = new THREE.BoxGeometry(4, 2, 2);
+                    const headMat = new THREE.MeshStandardMaterial({ color: 0x334155 });
+                    const head = new THREE.Mesh(headGeom, headMat);
+                    head.position.set(x, 36, -25);
+                    this.portGroup.add(head);
+
+                    // Light source
+                    const light = new THREE.PointLight(0xfffbeb, 1.2, 80);
+                    light.position.set(x, 35, -23);
+                    this.portGroup.add(light);
+                });
+            }
+
+            // -------------------------------------------------------------
+            // 5. FLOATING NAVIGATION BUOYS (Red Port & Green Starboard)
+            // -------------------------------------------------------------
+            initBuoys() {
+                this.buoys = [];
+                const pathPoints = this.channelCurve.getSpacedPoints(8);
+
+                pathPoints.forEach((pt, index) => {
+                    if (index === 0 || index === pathPoints.length - 1) return; // Skip extreme ends
+
+                    // Calculate tangent to offset buoys to left (port) and right (starboard) of channel
+                    const tangent = this.channelCurve.getTangentAt(index / 8).normalize();
+                    const sideVector = new THREE.Vector3(-tangent.z, 0, tangent.x).multiplyScalar(22);
+
+                    // Green Starboard Buoy (Right)
+                    const greenPos = pt.clone().add(sideVector);
+                    this.createBuoy(greenPos, 0x10b981, 'starboard');
+
+                    // Red Port Buoy (Left)
+                    const redPos = pt.clone().sub(sideVector);
+                    this.createBuoy(redPos, 0xef4444, 'port');
+                });
+            }
+
+            createBuoy(position, colorHex, type) {
+                const buoyGroup = new THREE.Group();
+                buoyGroup.position.copy(position);
+
+                // Buoy Base Float (Conical / Cylindrical shape)
+                const baseGeom = (type === 'starboard') 
+                    ? new THREE.ConeGeometry(2.2, 4.5, 16) 
+                    : new THREE.CylinderGeometry(2, 2, 4, 16);
+                
+                const baseMat = new THREE.MeshStandardMaterial({
+                    color: colorHex,
+                    roughness: 0.3,
+                    metalness: 0.5
+                });
+                const base = new THREE.Mesh(baseGeom, baseMat);
+                base.position.y = 1;
+                base.castShadow = true;
+                buoyGroup.add(base);
+
+                // Counterweight Bottom
+                const bottomGeom = new THREE.CylinderGeometry(0.8, 0.8, 3);
+                const darkMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+                const bottom = new THREE.Mesh(bottomGeom, darkMat);
+                bottom.position.y = -2;
+                buoyGroup.add(bottom);
+
+                // Top Beacon Tower Cage
+                const cageGeom = new THREE.CylinderGeometry(0.8, 1.4, 2.5, 8, 1, true);
+                const cageMat = new THREE.MeshBasicMaterial({ color: 0x222222, wireframe: true });
+                const cage = new THREE.Mesh(cageGeom, cageMat);
+                cage.position.y = 4.2;
+                buoyGroup.add(cage);
+
+                // Pulsing LED Beacon Lens
+                const lensGeom = new THREE.SphereGeometry(0.6, 16, 16);
+                const lensMat = new THREE.MeshBasicMaterial({ color: colorHex });
+                const lens = new THREE.Mesh(lensGeom, lensMat);
+                lens.position.y = 4.5;
+                buoyGroup.add(lens);
+
+                // Light Source for Night/Sunset Navigation
+                const beaconLight = new THREE.PointLight(colorHex, 2.5, 35);
+                beaconLight.position.y = 4.5;
+                buoyGroup.add(beaconLight);
+
+                this.scene.add(buoyGroup);
+
+                // Save reference for animation float physics
+                this.buoys.push({
+                    group: buoyGroup,
+                    light: beaconLight,
+                    basePos: position.clone(),
+                    seed: Math.random() * 10,
+                    type: type
+                });
+            }
+
+            // -------------------------------------------------------------
+            // MULTI-VESSEL FLEET INITIALIZATION
+            // -------------------------------------------------------------
+            initVessels() {
+                this.focusedVesselIndex = 0;
+                
+                // Vessel 1: Main Container Ship
+                const cargo = this.createCargoShip();
+                
+                // Vessel 2: Escort Tugboat
+                const tug = this.createTugboat();
+
+                // Vessel 3: Bulk Carrier
+                const bulk = this.createBulkCarrier();
+
+                this.vessels = [
+                    {
+                        name: 'MV BAUTAKAN EXPRESS',
+                        group: cargo.group,
+                        radar: cargo.radar,
+                        progress: 0.15,
+                        speedScale: 0.015,
+                        baseSpeed: 12.4,
+                        offsetVector: new THREE.Vector3(0, 0, 0),
+                        pitchScale: 0.02,
+                        rollScale: 0.03,
+                        camDistance: 80,
+                        camHeight: 25
+                    },
+                    {
+                        name: 'TB BAUTAKAN 01',
+                        group: tug.group,
+                        radar: tug.radar,
+                        progress: 0.19,
+                        speedScale: 0.015,
+                        baseSpeed: 12.4,
+                        offsetVector: new THREE.Vector3(22, 0, 10),
+                        pitchScale: 0.04,
+                        rollScale: 0.06,
+                        camDistance: 35,
+                        camHeight: 12
+                    },
+                    {
+                        name: 'MV CELEBES BULKER',
+                        group: bulk.group,
+                        radar: bulk.radar,
+                        progress: 0.65,
+                        speedScale: 0.011,
+                        baseSpeed: 9.8,
+                        offsetVector: new THREE.Vector3(-8, 0, 0),
+                        pitchScale: 0.015,
+                        rollScale: 0.02,
+                        camDistance: 95,
+                        camHeight: 30
+                    }
+                ];
+            }
+
+            // -------------------------------------------------------------
+            // 6. DYNAMIC CARGO VESSEL & ANIMATION
+            // -------------------------------------------------------------
+            initCargoShip() {
+                this.shipGroup = new THREE.Group();
+
+                // Ship Hull (Procedural Geometry)
+                const hullShape = new THREE.Shape();
+                hullShape.moveTo(0, 30);
+                hullShape.bezierCurveTo(8, 25, 10, 10, 10, -25);
+                hullShape.lineTo(-10, -25);
+                hullShape.bezierCurveTo(-10, 10, -8, 25, 0, 30);
+
+                const extrudeSettings = { depth: 8, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 1, bevelThickness: 1 };
+                const hullGeom = new THREE.ExtrudeGeometry(hullShape, extrudeSettings);
+                hullGeom.rotateX(Math.PI / 2);
+                hullGeom.center();
+
+                const hullMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.4, metalness: 0.3 }); // Red bottom
+                const hull = new THREE.Mesh(hullGeom, hullMat);
+                hull.position.y = 3;
+                hull.castShadow = true;
+                this.shipGroup.add(hull);
+
+                // Upper Deck (Black/Dark Slate)
+                const deckGeom = new THREE.BoxGeometry(17, 3, 52);
+                const deckMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+                const deck = new THREE.Mesh(deckGeom, deckMat);
+                deck.position.set(0, 6.5, -1);
+                deck.castShadow = true;
+                this.shipGroup.add(deck);
+
+                // Cargo Containers on Deck
+                const containerColors = [0x0284c7, 0xd97706, 0x16a34a, 0xd97706, 0x2563eb];
+                const boxGeom = new THREE.BoxGeometry(4.2, 4, 12);
+
+                for (let x = -4; x <= 4; x += 4.6) {
+                    for (let z = -14; z <= 10; z += 13) {
+                        for (let y = 0; y < 2; y++) {
+                            const cMat = new THREE.MeshStandardMaterial({
+                                color: containerColors[Math.floor(Math.random() * containerColors.length)],
+                                roughness: 0.5
+                            });
+                            const container = new THREE.Mesh(boxGeom, cMat);
+                            container.position.set(x, 10 + (y * 4.1), z);
+                            container.castShadow = true;
+                            this.shipGroup.add(container);
+                        }
+                    }
+                }
+
+                // Ship Bridge Superstructure (White Cabin Tower)
+                const bridgeGeom = new THREE.BoxGeometry(15, 14, 10);
+                const bridgeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+                const bridge = new THREE.Mesh(bridgeGeom, bridgeMat);
+                bridge.position.set(0, 15, 18);
+                bridge.castShadow = true;
+                this.shipGroup.add(bridge);
+
+                // Bridge Glass Windows
+                const winMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+                const winGeom = new THREE.BoxGeometry(15.2, 2.2, 8);
+                const windows = new THREE.Mesh(winGeom, winMat);
+                windows.position.set(0, 18.5, 18);
+                this.shipGroup.add(windows);
+
+                // Rotating Radar Antenna
+                const mastGeom = new THREE.CylinderGeometry(0.3, 0.3, 8);
+                const mastMat = new THREE.MeshStandardMaterial({ color: 0x475569 });
+                const mast = new THREE.Mesh(mastGeom, mastMat);
+                mast.position.set(0, 24, 18);
+                this.shipGroup.add(mast);
+
+                const radarGeom = new THREE.BoxGeometry(4, 0.4, 0.8);
+                const radarMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+                this.radarMesh = new THREE.Mesh(radarGeom, radarMat);
+                this.radarMesh.position.set(0, 27.5, 18);
+                this.shipGroup.add(this.radarMesh);
+
+                // Vessel Stern Wake Foam Trails
+                this.initWakeEffect();
+
+                this.shipProgress = 0; // Curve t (0 to 1)
+                this.scene.add(this.shipGroup);
+            }
+
+            initWakeEffect() {
+                const particleCount = 60;
+                const wakeGeom = new THREE.BufferGeometry();
+                const positions = new Float32Array(particleCount * 3);
+                const scales = new Float32Array(particleCount);
+
+                for (let i = 0; i < particleCount; i++) {
+                    positions[i * 3] = (Math.random() - 0.5) * 8;
+                    positions[i * 3 + 1] = 0.2;
+                    positions[i * 3 + 2] = -i * 1.5;
+                    scales[i] = Math.random() * 2 + 1;
+                }
+
+                wakeGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+                const wakeMat = new THREE.MeshBasicMaterial({
+                    color: 0xffffff,
+                    transparent: true,
+                    opacity: 0.4,
+                    side: THREE.DoubleSide
+                });
+
+                // Simple wake ribbon behind ship
+                const wakePlaneGeom = new THREE.PlaneGeometry(12, 45);
+                this.wakeMesh = new THREE.Mesh(wakePlaneGeom, wakeMat);
+                this.wakeMesh.rotation.x = -Math.PI / 2;
+                this.wakeMesh.position.set(0, 0.3, -40);
+                this.shipGroup.add(this.wakeMesh);
+            }
+
+            // -------------------------------------------------------------
+            // 7. EVENT LISTENERS & UI BINDINGS
+            // -------------------------------------------------------------
+            initEventListeners() {
+                window.addEventListener('resize', () => this.onWindowResize());
+
+                // Camera Presets
+                document.getElementById('btn-cam-overview').addEventListener('click', (e) => this.setActiveCamBtn(e.currentTarget, 'overview'));
+                document.getElementById('btn-cam-ship').addEventListener('click', (e) => {
+                    this.focusedVesselIndex = 0;
+                    this.setActiveCamBtn(e.currentTarget, 'ship');
+                });
+                document.getElementById('btn-cam-tug').addEventListener('click', (e) => {
+                    this.focusedVesselIndex = 1;
+                    this.setActiveCamBtn(e.currentTarget, 'ship');
+                });
+                document.getElementById('btn-cam-bulk').addEventListener('click', (e) => {
+                    this.focusedVesselIndex = 2;
+                    this.setActiveCamBtn(e.currentTarget, 'ship');
+                });
+                document.getElementById('btn-cam-pier').addEventListener('click', (e) => this.setActiveCamBtn(e.currentTarget, 'pier'));
+                document.getElementById('btn-cam-channel').addEventListener('click', (e) => this.setActiveCamBtn(e.currentTarget, 'channel'));
+
+                // Time of Day Toggles
+                document.getElementById('btn-time-day').addEventListener('click', () => this.setTimeOfDay('day'));
+                document.getElementById('btn-time-sunset').addEventListener('click', () => this.setTimeOfDay('sunset'));
+
+                // Speed Slider
+                const speedSlider = document.getElementById('slider-speed');
+                speedSlider.addEventListener('input', (e) => {
+                    this.vesselSpeedMultiplier = parseFloat(e.target.value);
+                    document.getElementById('speed-val').textContent = `${this.vesselSpeedMultiplier.toFixed(1)}x`;
+                    document.getElementById('telemetry-speed').textContent = `${(12.4 * this.vesselSpeedMultiplier).toFixed(1)} KTS`;
+                });
+
+                // Toggles
+                document.getElementById('toggle-path').addEventListener('change', (e) => {
+                    this.pathLine.visible = e.target.checked;
+                });
+
+                document.getElementById('toggle-buoys').addEventListener('change', (e) => {
+                    this.buoyLightsActive = e.target.checked;
+                    this.buoys.forEach(b => b.light.visible = e.target.checked);
+                });
+
+                // Collapsible Panel
+                const btnToggle = document.getElementById('btn-toggle-panel');
+                const controlsBody = document.getElementById('controls-body');
+                btnToggle.addEventListener('click', () => {
+                    controlsBody.classList.toggle('hidden');
+                    btnToggle.querySelector('i').classList.toggle('fa-chevron-down');
+                    btnToggle.querySelector('i').classList.toggle('fa-chevron-up');
+                });
+            }
+
+            setActiveCamBtn(btnElement, preset) {
+                document.querySelectorAll('.cam-btn').forEach(b => {
+                    b.classList.remove('active', 'bg-blue-600/50', 'text-white', 'border', 'border-blue-400/40');
+                    b.classList.add('text-slate-300');
+                });
+                btnElement.classList.add('active', 'bg-blue-600/50', 'text-white', 'border', 'border-blue-400/40');
+                this.setCameraPreset(preset);
+            }
+
+            setTimeOfDay(mode) {
+                this.timeOfDay = mode;
+                const dayBtn = document.getElementById('btn-time-day');
+                const sunsetBtn = document.getElementById('btn-time-sunset');
+                const timeText = document.getElementById('time-display-text');
+
+                if (mode === 'day') {
+                    dayBtn.className = "time-btn bg-blue-600/40 border border-blue-400/50 text-white py-1.5 rounded-lg hover:bg-blue-600 transition flex items-center justify-center gap-1.5";
+                    sunsetBtn.className = "time-btn bg-slate-800 border border-slate-700 text-slate-300 py-1.5 rounded-lg hover:bg-slate-700 transition flex items-center justify-center gap-1.5";
+                    timeText.textContent = "Daylight";
+
+                    this.scene.background.setHex(0x87ceeb);
+                    this.scene.fog.color.setHex(0x87ceeb);
+                    this.sunLight.color.setHex(0xffffff);
+                    this.sunLight.intensity = 1.3;
+                    this.sunLight.position.set(-200, 250, 150);
+                    this.ambientLight.intensity = 0.6;
+                    this.waterUniforms.uDeepColor.value.setHex(0x052e4d);
+                    this.waterUniforms.uShallowColor.value.setHex(0x0099b8);
+                } else {
+                    sunsetBtn.className = "time-btn bg-orange-600/40 border border-orange-400/50 text-white py-1.5 rounded-lg hover:bg-orange-600 transition flex items-center justify-center gap-1.5";
+                    dayBtn.className = "time-btn bg-slate-800 border border-slate-700 text-slate-300 py-1.5 rounded-lg hover:bg-slate-700 transition flex items-center justify-center gap-1.5";
+                    timeText.textContent = "Sunset Glow";
+
+                    this.scene.background.setHex(0xf97316);
+                    this.scene.fog.color.setHex(0xf97316);
+                    this.sunLight.color.setHex(0xfdcba0);
+                    this.sunLight.intensity = 1.6;
+                    this.sunLight.position.set(-300, 40, -100);
+                    this.ambientLight.intensity = 0.35;
+                    this.waterUniforms.uDeepColor.value.setHex(0x0a192f);
+                    this.waterUniforms.uShallowColor.value.setHex(0xc2410c);
+                }
+            }
+
+            onWindowResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+
+            // -------------------------------------------------------------
+            // 8. SIMULATION TICK & ANIMATION LOOP
+            // -------------------------------------------------------------
+            animate() {
+                requestAnimationFrame(() => this.animate());
+
+                const delta = this.clock.getDelta();
+                this.time += delta;
+
+                // Update Ocean Shader Time Uniform
+                if (this.waterUniforms) {
+                    this.waterUniforms.uTime.value = this.time;
+                }
+
+                // Update Buoys Physics & Pulsing Light
+                this.buoys.forEach(buoy => {
+                    const waveY = this.getWaveHeightAt(buoy.basePos.x, buoy.basePos.z);
+                    buoy.group.position.y = buoy.basePos.y + waveY * 0.7;
+                    buoy.group.rotation.z = Math.sin(this.time * 2 + buoy.seed) * 0.08;
+                    buoy.group.rotation.x = Math.cos(this.time * 1.5 + buoy.seed) * 0.08;
+
+                    if (this.buoyLightsActive) {
+                        const pulse = (Math.sin(this.time * 4 + buoy.seed) + 1) * 0.5;
+                        buoy.light.intensity = 1.0 + pulse * 3.0;
+                    }
+                });
+
+                // Update Camera transition when changing view modes
+                this.updateCameraTransition(delta);
+
+                // Update All Vessels Physics & Channel Navigation
+                if (this.vessels && this.channelCurve) {
+                    this.vessels.forEach((vessel, index) => {
+                        // Advance path progress t
+                        vessel.progress += (delta * vessel.speedScale) * this.vesselSpeedMultiplier;
+                        if (vessel.progress > 1) vessel.progress = 0;
+
+                        // Centerline point & tangent vector
+                        const curvePos = this.channelCurve.getPointAt(vessel.progress);
+                        const lookAtPos = this.channelCurve.getPointAt(Math.min(vessel.progress + 0.01, 0.999));
+                        
+                        // Apply lane offset vector (for side-by-side vessels like tugboat)
+                        const tangent = this.channelCurve.getTangentAt(vessel.progress).normalize();
+                        const sideVector = new THREE.Vector3(-tangent.z, 0, tangent.x);
+                        
+                        const currentPos = curvePos.clone()
+                            .add(sideVector.clone().multiplyScalar(vessel.offsetVector.x))
+                            .add(tangent.clone().multiplyScalar(vessel.offsetVector.z));
+
+                        // Wave height draft displacement
+                        const waveY = this.getWaveHeightAt(currentPos.x, currentPos.z);
+                        currentPos.y = waveY * 0.4;
+
+                        vessel.group.position.copy(currentPos);
+                        vessel.group.lookAt(lookAtPos.clone().add(sideVector.clone().multiplyScalar(vessel.offsetVector.x)));
+
+                        // Dynamic wave pitching and rolling
+                        const pitch = Math.sin(this.time * 2 + index) * vessel.pitchScale;
+                        const roll = Math.cos(this.time * 1.5 + index) * vessel.rollScale;
+                        vessel.group.rotation.x += pitch;
+                        vessel.group.rotation.z += roll;
+
+                        // Rotate Radar Antenna
+                        if (vessel.radar) {
+                            vessel.radar.rotation.y += delta * 4;
+                        }
+                    });
+
+                    // Update UI Telemetry & Camera Tracking for currently focused vessel
+                    const activeVessel = this.vessels[this.focusedVesselIndex];
+                    if (activeVessel) {
+                        const currentPos = activeVessel.group.position;
+                        const tangent = this.channelCurve.getTangentAt(activeVessel.progress);
+                        const angleDeg = Math.round(((Math.atan2(tangent.x, tangent.z) * 180 / Math.PI) + 360) % 360);
+
+                        // Update HUD Telemetry text
+                        document.getElementById('telemetry-vessel').textContent = activeVessel.name;
+                        document.getElementById('telemetry-speed').textContent = `${(activeVessel.baseSpeed * this.vesselSpeedMultiplier).toFixed(1)} KTS`;
+                        document.getElementById('telemetry-heading').textContent = `${angleDeg.toString().padStart(3, '0')}° NAV`;
+
+                        // Camera Chase Mode targeting selected vessel
+                        if (this.activeCamPreset === 'ship') {
+                            const shipOffset = new THREE.Vector3(0, activeVessel.camHeight, -activeVessel.camDistance).applyQuaternion(activeVessel.group.quaternion);
+                            const targetCamPos = currentPos.clone().add(shipOffset);
+                            this.camera.position.lerp(targetCamPos, 0.05);
+                            this.controls.target.lerp(currentPos.clone().add(new THREE.Vector3(0, 6, 0)), 0.05);
+                        }
+                    }
+                }
+
+                // Render Scene
+                this.controls.update();
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        // Initialize Engine on Window Load
+        window.addEventListener('load', () => {
+            new SimulationEngine();
+        });
+    </script>
+</body>
+</html>
